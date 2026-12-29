@@ -44,7 +44,8 @@ app.get('/healthz', (_req, res) => {
         ready: initialized, lastRefresh: refreshTime(),
         storage: hasDatabase ? 'database' : 'public-feeds',
         edits: Boolean(hasDatabase && process.env.ADMIN_TOKEN),
-        videos: Boolean(hasDatabase && process.env.YOUTUBE_API_KEY)
+        videos: hasDatabase,
+        videoSource: hasDatabase ? (process.env.YOUTUBE_API_KEY ? 'api' : 'public-playlists') : null
     });
 });
 

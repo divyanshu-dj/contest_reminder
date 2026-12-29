@@ -34,7 +34,7 @@ async function update(): Promise<Summary> {
                 }
             })), { ordered: false });
         }
-        if (process.env.YOUTUBE_API_KEY) await youtubeSolution();
+        await youtubeSolution();
     } else {
         const merged = new Map(snapshot.map(c => [c.contestId, c]));
         for (const c of rows) merged.set(c.contestId, c);

@@ -4,6 +4,7 @@ import { Contest, IContest } from '../model/Contest';
 import axios from 'axios';
 
 import { IYouTubeApiResponse, IYoutubeVideo } from './types';
+import { parsePlaylist } from './playlist';
 import { findBestMatch } from './matchSolution';
 
 const YT_PLAYLIST = {
@@ -14,6 +15,15 @@ const YT_PLAYLIST = {
 
 const fetchVideos = async (playlistId: string): Promise<IYoutubeVideo[]> => {
     try {
+        if (!process.env.YOUTUBE_API_KEY) {
+            const {data} = await axios.get<string>('https://www.youtube.com/feeds/videos.xml', {
+                params: {playlist_id: playlistId}, timeout: 8000, maxContentLength: 1024*1024,
+                responseType: 'text', maxRedirects: 0
+            });
+            const videos = parsePlaylist(data);
+            console.log('Public playlist titles fetched:', videos.length);
+            return videos;
+        }
         const { data } = await axios.get<IYouTubeApiResponse>(
             'https://www.googleapis.com/youtube/v3/playlistItems',
             {
@@ -40,13 +50,13 @@ const fetchVideos = async (playlistId: string): Promise<IYoutubeVideo[]> => {
 
 export const youtubeSolution = async (): Promise<IContest[]> => {
     try {
-        if (!process.env.YOUTUBE_API_KEY) return [];
         const [codeforces, codechef, leetcode] = await Promise.all([
             fetchVideos(YT_PLAYLIST.codeforces),
             fetchVideos(YT_PLAYLIST.codechef),
             fetchVideos(YT_PLAYLIST.leetcode)
         ]);
 
+        if (!codeforces.length && !codechef.length && !leetcode.length) return [];
         const platformVideos = {
             codeforces,
             codechef,
