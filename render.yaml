@@ -11,8 +11,8 @@ services:
     runtime: node
     plan: free
     region: singapore
-    branch: deploy/dsa-bunny
-    autoDeployTrigger: off
+    branch: main
+    autoDeployTrigger: checksPass
     buildCommand: bash deploy/build.sh
     startCommand: node backend/dist/index.js
     healthCheckPath: /healthz

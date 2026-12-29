@@ -1,38 +1,28 @@
-name: Build Succeeds on PR
+name: DSA Bunny CI
+
 on:
   pull_request:
-    branches:
-      - main
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
 jobs:
   build:
-    name: Build the project
+    name: Test backend and build frontend
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v3
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v3
+      - name: Check out the exact revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: '20'
-
-      - name: Install dependencies
-        run: |
-          cd backend
-          npm install
-          cd ../frontend
-          npm install
-          cd ..
-      - name: Typecheck and build frontend
-        run: |
-          cd frontend
-          npx tsc -p tsconfig.app.json --noEmit
-          npm run build
-          cd ..
-      - name: Build and test backend
-        run: |
-          cd backend
-          npm run build
-          npm test
-          cd ..
-
+          persist-credentials: false
+      - name: Set up Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Run the same tests, type checks and build as Render
+        run: bash deploy/build.sh
