@@ -2,6 +2,12 @@
 
 Render serves the compiled React app and Express API on one origin. The Blueprint selects Free compute in Singapore and a Free private Key Value cache. Keep the workspace on Hobby without a payment method. Render tracks `main` and uses **After CI Checks Pass**. Keep infrastructure sync manual so plan changes can be reviewed separately.
 
+## Connecting Render to GitHub
+
+In the Render web service, select **Git Provider** and choose `divyanshu-dj/contest_reminder` from the repositories available to the Render GitHub App. The public Git URL lets Render clone the repository but does not deliver GitHub events. If the repository is missing, check the app's selected repositories in GitHub.
+
+Set the web service branch to `main` and Auto-Deploy to **After CI Checks Pass**. Verify that the commit in Render Events matches the successful push run in GitHub Actions. Leave Blueprint auto-sync off for separate review of infrastructure changes.
+
 ## Releasing a change
 
 1. Open a pull request into `main`. [DSA Bunny CI](../.github/workflows/build.yml) uses a standard GitHub-hosted Linux runner and Node.js 24. It needs only read access to the source. Run `bash deploy/build.sh` locally to reproduce the checks.
