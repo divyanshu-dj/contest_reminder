@@ -1,4 +1,3 @@
-import { Contest } from '../model/Contest';
 import axios from 'axios';
 import { describeError } from './http';
 
@@ -9,7 +8,7 @@ const API_ENDPOINTS = {
 };
 
 /** Shape we upsert. No `status` - it is derived on read from these two dates. */
-interface FetchedContest {
+export interface FetchedContest {
     contestId: string;
     name: string;
     platform: string;
@@ -24,7 +23,7 @@ const validDates = (start: Date, end: Date): boolean =>
 
 const fetchCodeforcesContests = async (): Promise<FetchedContest[]> => {
     try {
-        const { data } = await axios.get<any>(API_ENDPOINTS.codeforces);
+        const { data } = await axios.get<any>(API_ENDPOINTS.codeforces, { timeout: 15000 });
         if (!data.result) {
             console.error('Invalid Codeforces API response');
             return [];
@@ -59,7 +58,7 @@ const fetchCodeforcesContests = async (): Promise<FetchedContest[]> => {
 
 const fetchCodechefContests = async (): Promise<FetchedContest[]> => {
     try {
-        const { data } = await axios.get<any>(API_ENDPOINTS.codechef);
+        const { data } = await axios.get<any>(API_ENDPOINTS.codechef, { timeout: 15000 });
 
         const processContest = (contest: any): FetchedContest | null => {
             if (!contest?.contest_code || !contest?.contest_name) {
@@ -116,6 +115,7 @@ const fetchLeetcodeContests = async (): Promise<FetchedContest[]> => {
 
     try {
         const response = await axios.post<any>(API_ENDPOINTS.leetcode, query, {
+            timeout: 15000,
             headers: {
                 'Content-Type': 'application/json',
                 'Referer': 'https://leetcode.com/'
@@ -152,41 +152,19 @@ const fetchLeetcodeContests = async (): Promise<FetchedContest[]> => {
     }
 };
 
-const fetchAllContests = async (): Promise<void> => {
-    try {
-        const [codeforces, codechef, leetcode] = await Promise.all([
-            fetchCodeforcesContests(),
-            fetchCodechefContests(),
-            fetchLeetcodeContests()
-        ]);
-
-        const contests = [...codeforces, ...codechef, ...leetcode];
-        console.log('All contests fetched:', contests.length);
-
-        if (contests.length === 0) {
-            console.warn('No contests fetched from any source - leaving existing data alone');
-            return;
+// A failed provider never removes results previously obtained from it.
+export const loadContests = async (): Promise<FetchedContest[]> => {
+    const feeds = await Promise.all([
+        fetchCodeforcesContests(), fetchCodechefContests(), fetchLeetcodeContests()
+    ]);
+    const unique = new Map<string, FetchedContest>();
+    for (const contest of feeds.flat()) {
+        if (typeof contest.name === 'string' && contest.name.trim() &&
+            Number.isFinite(contest.duration) && contest.duration > 0 &&
+            /^(cf|cc|lc)_[a-z0-9_-]+$/i.test(contest.contestId)) {
+            unique.set(contest.contestId, contest);
         }
-
-        // One round trip. This previously issued a findOneAndUpdate per contest
-        // inside Promise.all - ~3000 concurrent queries against the connection pool.
-        const result = await Contest.bulkWrite(
-            contests.map(contest => ({
-                updateOne: {
-                    filter: { contestId: contest.contestId },
-                    update: { $set: contest },
-                    upsert: true,
-                }
-            })),
-            { ordered: false }
-        );
-
-        console.log(
-            `Contests updated: ${result.upsertedCount} inserted, ${result.modifiedCount} modified`
-        );
-    } catch (error) {
-        console.error('Error fetching contests:', describeError(error));
     }
+    if (!unique.size) throw new Error('All contest providers unavailable');
+    return [...unique.values()];
 };
-
-export default fetchAllContests;

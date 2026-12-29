@@ -4,7 +4,7 @@ import type Redis from 'ioredis';
 
 const sha256 = (value: string) => crypto.createHash('sha256').update(value).digest();
 
-const matchesSecret = (provided: string, expected: string): boolean =>
+export const matchesSecret = (provided: string, expected: string): boolean =>
   // Hash first so both buffers are 32 bytes; timingSafeEqual throws on length mismatch
   // and a raw length comparison would leak the secret's length.
   crypto.timingSafeEqual(sha256(provided), sha256(expected));

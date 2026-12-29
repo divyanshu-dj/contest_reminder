@@ -11,6 +11,7 @@ export default defineConfig(({ mode }) => ({
     // The app calls /api/... relative, which nginx proxies in production.
     // In dev, forward it to the local backend (DEFAULT_PORT in backend/src/index.ts).
     proxy: {
+      "/healthz": process.env.VITE_API_TARGET || "http://localhost:5055",
       "/api": process.env.VITE_API_TARGET || "http://localhost:5055",
     },
   },

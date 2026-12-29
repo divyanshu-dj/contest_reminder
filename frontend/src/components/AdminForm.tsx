@@ -121,12 +121,11 @@ const AdminForm: React.FC<AdminContestFormProps> = ({ contests }) => {
             />
           </div>
           <p className="text-xs text-muted-foreground mt-1">
-            Stored in this browser only and sent with write requests.
+            Kept in this tab for the session and sent with write requests.
           </p>
         </div>
         <p className="text-xs text-muted-foreground">
-          Solutions are matched automatically by the backend every 6 hours. Use the
-          form below only for the contests that matcher misses.
+          Use this form to add or correct a YouTube solution link.
         </p>
         {/* Platform selector */}
         <div>

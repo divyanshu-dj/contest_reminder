@@ -1,10 +1,12 @@
 import express from 'express';
-import cors from 'cors';
+import path from 'node:path';
+import { hasDatabase, initRefresh, ensureFresh, publicRows, refresh, refreshTime } from './util/cron';
+import { feedPage } from './util/feedPage';
 import { Contest } from './model/Contest';
 import connectDB from './config/db';
 import { redis, invalidateContestCache, contestCacheVersion, cacheGet, cacheSet } from './config/redis';
 import { isAllowedYoutubeUrl } from './util/validate';
-import { rateLimit, requireAdmin } from './util/guards';
+import { rateLimit, requireAdmin, matchesSecret } from './util/guards';
 import { statusFor } from './util/status';
 import {
     buildContestFilter,
@@ -25,24 +27,45 @@ const CACHE_EXPIRY = 6 * 60 * 60; // 6 hours
 
 const app = express();
 
-// Behind nginx (and Cloudflare) - trust exactly one hop so req.ip is the
-// client address nginx sets, not the loopback proxy address. Trusting more
-// hops would let a client spoof its own IP via X-Forwarded-For.
+// The frontend and API share the same origin. Render provides the TLS proxy.
 app.set('trust proxy', 1);
+app.disable('x-powered-by');
+app.use(express.json({ limit: '8kb' }));
+app.use((_req, res, next) => {
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.set('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'");
+    next();
+});
 
-// The read API is intentionally public and cross-origin; the write endpoint
-// below is gated by requireAdmin, not by origin.
-app.use(cors());
-app.use(express.json({ limit: '16kb' }));
+let initialized = false;
+app.get('/healthz', (_req, res) => {
+    res.status(initialized ? 200 : 503).json({
+        ready: initialized, lastRefresh: refreshTime(),
+        storage: hasDatabase ? 'database' : 'public-feeds',
+        edits: Boolean(hasDatabase && process.env.ADMIN_TOKEN),
+        videos: Boolean(hasDatabase && process.env.YOUTUBE_API_KEY)
+    });
+});
 
-if (!process.env.ADMIN_TOKEN) {
-    console.warn('⚠️  ADMIN_TOKEN is not set - the admin endpoint will reject all requests');
-}
-
-connectDB();
+app.post('/api/internal/refresh', async (req, res) => {
+    const secret = process.env.CRON_SECRET;
+    if (!secret || !matchesSecret(req.get('authorization') ?? '', 'Bearer ' + secret)) {
+        return void res.sendStatus(401);
+    }
+    if (!initialized) return void res.sendStatus(503);
+    try {
+        res.json(await refresh());
+    } catch {
+        res.status(503).json({ ok: false });
+    }
+});
 
 app.get('/api/contests', rateLimit(redis, { prefix: 'read', windowSec: 60, max: 120 }), async (req, res) => {
     try {
+        res.set('Cache-Control', 'no-store');
+        if (!initialized) return void res.status(503).json({ error: 'Starting up' });
+        await ensureFresh().catch(() => undefined);
         const limit = clampLimit(req.query?.limit, PAGE_SIZE);
         const query = {
             platforms: parsePlatforms(req.query?.platforms),
@@ -50,6 +73,12 @@ app.get('/api/contests', rateLimit(redis, { prefix: 'read', windowSec: 60, max: 
             search: parseSearch(req.query?.q),
             cursor: decodeCursor(req.query?.cursor),
         };
+
+        if (!hasDatabase) {
+            const rows = publicRows();
+            if (!rows.length) return void res.status(503).json({ error: 'Contest feeds unavailable' });
+            return void res.json(feedPage(rows, query, req.query.cursor, limit, new Date()));
+        }
 
         const cacheKey = cacheKeyFor(query, limit, await contestCacheVersion());
         const cached = cacheKey ? await cacheGet(cacheKey) : null;
@@ -103,6 +132,7 @@ app.patch(
     rateLimit(redis, { prefix: 'solution', windowSec: 60, max: 30 }),
     requireAdmin,
     async (req, res) => {
+        if (!hasDatabase || !initialized) return void res.status(503).json({ error: 'Database unavailable' });
         const { contestId } = req.params;
         const { url } = req.body ?? {};
 
@@ -135,11 +165,27 @@ app.patch(
     }
 );
 
-// macOS binds :5000 to the AirPlay Receiver, so the local default sidesteps it.
-// The containers pin PORT=5000 explicitly (docker-compose.yml, deploy.yml)
-// because nginx on the host proxies to that port.
-const DEFAULT_PORT = 5055;
-const PORT = Number(process.env.PORT) || DEFAULT_PORT;
-app.listen(PORT, () => console.log(`🚀 Backend running on :${PORT}`));
+// Never let an unknown API endpoint fall through to the React router.
+app.use('/api', (_req, res) => void res.status(404).json({ error: 'Unknown API endpoint' }));
+const site = path.resolve(__dirname, '../../frontend/dist');
+app.use(express.static(site, { index: false }));
+app.get(['/', '/bookmarks', '/admin'], (_req, res) => {
+    res.set('Cache-Control', 'no-cache');
+    res.sendFile(path.join(site, 'index.html'));
+});
 
-require('./util/cron');
+const port = Number(process.env.PORT) || 5055;
+async function start() {
+    if (hasDatabase) {
+        await connectDB();
+        // Only create missing application indexes. Never drop existing indexes.
+        await Contest.createIndexes();
+    }
+    app.listen(port, () => console.log('DSA Bunny listening on port', port));
+    await initRefresh();
+    initialized = true;
+}
+start().catch(() => {
+    console.error('DSA Bunny failed to initialize. Check the database and cache settings.');
+    process.exit(1);
+});

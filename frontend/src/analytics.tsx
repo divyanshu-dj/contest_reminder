@@ -2,14 +2,15 @@
 import ReactGA from "react-ga4";
 
 export const initGA = () => {
-  ReactGA.initialize("G-M73HHC5WCL");
+  const id = import.meta.env.VITE_GA_ID;
+  if (id) ReactGA.initialize(id);
 };
 
 export const trackPageview = (path: string) => {
-  ReactGA.send({ hitType: "pageview", page: path });
+  if (import.meta.env.VITE_GA_ID) ReactGA.send({ hitType: "pageview", page: path });
 };
 export const trackEvent = (category: string, action: string, label: string) => {
-  ReactGA.event({
+  if (import.meta.env.VITE_GA_ID) ReactGA.event({
     category,
     action,
     label,

@@ -1,7 +1,8 @@
+import { describeError } from './http';
 
 import { Contest, IContest } from '../model/Contest';
 import axios from 'axios';
-import { describeError } from './http';
+
 import { IYouTubeApiResponse, IYoutubeVideo } from './types';
 import { findBestMatch } from './matchSolution';
 
@@ -16,6 +17,7 @@ const fetchVideos = async (playlistId: string): Promise<IYoutubeVideo[]> => {
         const { data } = await axios.get<IYouTubeApiResponse>(
             'https://www.googleapis.com/youtube/v3/playlistItems',
             {
+                timeout: 12000,
                 params: {
                     part: 'snippet',
                     fields: 'items(snippet(title,resourceId/videoId))',
@@ -31,13 +33,14 @@ const fetchVideos = async (playlistId: string): Promise<IYoutubeVideo[]> => {
             url: `https://www.youtube.com/watch?v=${item.snippet.resourceId.videoId}`
         }));
     } catch (error) {
-        console.error('Error fetching playlist:', describeError(error));
+        console.error('Playlist fetch failed');
         return [];
     }
 }
 
 export const youtubeSolution = async (): Promise<IContest[]> => {
     try {
+        if (!process.env.YOUTUBE_API_KEY) return [];
         const [codeforces, codechef, leetcode] = await Promise.all([
             fetchVideos(YT_PLAYLIST.codeforces),
             fetchVideos(YT_PLAYLIST.codechef),
@@ -63,7 +66,7 @@ export const youtubeSolution = async (): Promise<IContest[]> => {
                 
                 return match ? {
                     updateOne: {
-                        filter: { _id: contest._id },
+                        filter: { _id: contest._id, youtubeVideo: { $exists: false } },
                         update: { $set: { youtubeVideo: match.url } }
                     }
                 } : null;

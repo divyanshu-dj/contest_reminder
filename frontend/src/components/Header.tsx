@@ -66,8 +66,8 @@ const Header: React.FC<HeaderProps> = () => {
             className="flex items-center gap-2 text-xl font-semibold tracking-tight transition-colors"
           >
             <Calendar className="h-6 w-6" />
-            <span className="hidden sm:inline-block">Contest Cosmos Tracker</span>
-            <span className="sm:hidden">CosmoTrack</span>
+            <span className="hidden sm:inline-block">DSA Bunny</span>
+            <span className="sm:hidden">DSA Bunny</span>
           </Link>
         </div>
 
