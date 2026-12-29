@@ -1,6 +1,16 @@
 # DSA Bunny
 
-Render serves the compiled React app and Express API on one origin. The Blueprint selects Free compute in Singapore and a Free private Key Value cache. Keep the workspace on Hobby without a payment method. Automatic application deploys are off. Review any future plan or Blueprint changes before applying them.
+Render serves the compiled React app and Express API on one origin. The Blueprint selects Free compute in Singapore and a Free private Key Value cache. Keep the workspace on Hobby without a payment method. Render tracks `main` and uses **After CI Checks Pass**. Keep infrastructure sync manual so plan changes can be reviewed separately.
+
+## Releasing a change
+
+1. Open a pull request into `main`. [DSA Bunny CI](../.github/workflows/build.yml) uses a standard GitHub-hosted Linux runner and Node.js 24. It needs only read access to the source. Run `bash deploy/build.sh` locally to reproduce the checks.
+2. After merging, look for a successful push run on the new `main` commit. Render waits for that commit’s CI results, runs the same build, then checks `/healthz` before directing traffic to the new release.
+3. Compare the live commit in Render with the [Actions run](https://github.com/divyanshu-dj/contest_reminder/actions/workflows/build.yml) and check [service health](https://dsa-bunny.onrender.com/healthz). If checks fail, fix the problem in Git and push again.
+
+The web service and API deploy together. Changes to the [scheduled Worker](worker/) require a separate deployment in Cloudflare.
+
+## Runtime settings
 
 - Build with `bash deploy/build.sh` from the repository root using Node.js 24. Start with `node backend/dist/index.js`. The process uses the host's port.
 - Use the internal connection string for `REDIS_URL`. When `MONGO_URI` is absent, the app serves public contest feeds from a rebuildable cache and rejects edits. Redis is never the authoritative store for admin data.

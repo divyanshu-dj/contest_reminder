@@ -4,11 +4,9 @@
 
 **Contest Reminder** is a **MERN-based** web application that tracks upcoming, ongoing, and completed coding contests from **Codeforces, CodeChef, and LeetCode**. It offers features such as contest filtering, bookmarking, YouTube solution syncing, and Google Calendar integration for reminders, ensuring users never miss a contest.
 
-## 🌍 Demo
+## Live site
 
-- **Watch the Video:** [YouTube Link](https://www.youtube.com/watch?v=YOUTUBE_VIDEO_ID)
-- **Deployed Version:** [dsabunnies.me](https://dsabunnies.me)
-
+[Open DSA Bunny](https://dsa-bunny.onrender.com) · [Build status](https://github.com/divyanshu-dj/contest_reminder/actions/workflows/build.yml) · [Deployment guide](deploy/README.md)
 
 ## ✨ Features
 
@@ -32,18 +30,18 @@
    - 🧮 **Status derived on read**, so it is never stale regardless of cache TTL.
    - 📥 **Bulk upserts** — one round trip per refresh instead of one query per contest.
 - 🛠️ Deployment and Infrastructure
-   - 🐳 **Dockerized setup** for seamless deployment.
-   - 🔄 **CI/CD pipeline** for automated testing and deployment.
-   - 🔁 **Nginx as a reverse proxy** for improved performance.
+   - GitHub Actions tests the application with Node.js 24.
+   - Render serves the compiled React app and the Express API over HTTPS.
+   - A Cloudflare Worker requests a contest refresh every six hours.
+
 - 🔒 Security
-   - 🔑 **Bearer-token auth** on the single write endpoint (fails closed when unconfigured).
-   - 🧵 **One privileged endpoint**, because solution syncing moved to the cron instead of an exposed route.
+   - 🔑 **Bearer-token auth** for manual solution edits.
+   - 🧵 **Separate credentials** for the scheduled refresh.
    - 🧹 **Server-side URL allowlist** on stored solution links, so they can't be used for injection.
    - 🚦 **Per-IP rate limiting** backed by Redis, tighter on quota-spending routes.
-   - ☠️ **DDoS protection and Web Application Firewall (WAF)** using Cloudflare.
    - 🔐 **SSL/TLS encryption** for secure HTTPS connections.
 - 📊 Analytics
-   - 📊 **Google Analytics integration** for insights and tracking.
+   - 📊 Optional Google Analytics is disabled in production.
 
 ## 🛠 Tech Stack
 
@@ -55,11 +53,7 @@
   - `axios` for API requests
   - `react-router-dom` for navigation
   - `cron` for scheduled contest updates
-- **DevOps & Deployment:**
-  - **Docker** (Containerization)
-  - **Nginx** (Reverse Proxy)
-  - **EC2** (AWS Hosting)
-  - **GitHub Actions** (CI/CD Automation)
+- Production uses Render Free, a private Render Key Value cache, MongoDB Atlas Free and a scheduled Cloudflare Worker.
 
 ## 🔌 API Endpoints
 
@@ -124,12 +118,12 @@ Authorization: Bearer $ADMIN_TOKEN
 
 ### 🔐 Admin authentication
 
-The one write endpoint is gated by a shared bearer token read from `ADMIN_TOKEN`.
+The manual solution endpoint checks `ADMIN_TOKEN`. The Worker uses a separate `CRON_SECRET` for scheduled refreshes.
 
 This is a deliberate shortcut, not a recommendation. It fits the current shape of the
 project — exactly one operator, one privileged operation — and its limits are known:
 no identity or audit trail, no expiry, no revocation short of a redeploy, and the
-token sits in `localStorage`, where any future XSS could read it. `requireAdmin` fails
+token sits in `sessionStorage`, where any future XSS could read it. `requireAdmin` fails
 closed, so an unset `ADMIN_TOKEN` makes the endpoint return `503` rather than opening it.
 
 If a second admin ever needs access, the token should be replaced with identity-based
@@ -142,12 +136,12 @@ a revocable Redis-backed `httpOnly` session cookie.
 
 ### 🛠 Prerequisites
 
-- Node.js & npm
+- Node.js 24 and npm
 - Docker & Docker Compose
 - MongoDB instance
 - Redis instance
 
-### 🚀 Setup with Docker (Recommended)
+### 🚀 Local setup with Docker
 
 1. **Clone the repository:**
    ```sh
@@ -157,10 +151,11 @@ a revocable Redis-backed `httpOnly` session cookie.
 2. **Create a `.env` file in the `backend/` directory:**
    ```env
    MONGO_URI=your_mongo_connection_string
-   YOUTUBE_API_KEY=your_youtube_api_key
-   # Include credentials in the URL if your Redis needs auth: redis://:password@host:6379
+   # Optional. Leave unset to use public playlists.
+   # YOUTUBE_API_KEY=
+   # Use the Redis connection string from your provider. Keep credentials private.
    REDIS_URL=your_redis_connection_string
-   # Shared secret for the write endpoints. Generate with:
+   # Generate an admin token for manual solution edits.
    #   openssl rand -hex 32
    # If unset, the admin endpoints reject every request.
    ADMIN_TOKEN=your_admin_token
@@ -188,7 +183,8 @@ a revocable Redis-backed `httpOnly` session cookie.
 3. **Set up environment variables:** (Create `.env` file inside `backend/`)
    ```env
    MONGO_URI=your_mongo_connection_string
-   YOUTUBE_API_KEY=your_youtube_api_key
+   # Optional. Leave unset to use public playlists.
+   # YOUTUBE_API_KEY=
    REDIS_URL=your_redis_connection_string
    ADMIN_TOKEN=your_admin_token
    ```
@@ -206,15 +202,14 @@ a revocable Redis-backed `httpOnly` session cookie.
    - Frontend: `http://localhost:8080` — this is the one to open
    - Backend: `http://localhost:5055` (override with `PORT`; the containers pin `PORT=5000`)
 
-   The frontend calls `/api/...` on its own origin, which nginx proxies in production. In
+   In production, Express serves both the frontend and `/api/...` on one origin. In
    development Vite's `server.proxy` forwards `/api` to the backend, so there is no CORS
    setup and no API base URL to configure. Point it elsewhere with `VITE_API_TARGET`.
 
 ### 🗃 Database migration
 
 Run once after upgrading from a version that stored `startTime`/`endTime` as
-strings and `status` as a field. The deploy workflow runs it automatically; for a
-manual run:
+strings and `status` as a field. This is a manual migration. Back up existing data before running it.
 
 ```sh
 cd backend && npm run migrate
@@ -236,16 +231,9 @@ guard's fail-closed behaviour.
 
 ## 🚀 CI/CD Pipeline
 
-### ⚙️ Continuous Integration (CI)
+[GitHub Actions](.github/workflows/build.yml) runs the [production build](deploy/build.sh) on pull requests into `main` and pushes to `main`. Node.js 24 installs the locked dependencies, runs the backend tests, checks frontend types and builds the UI.
 
-- **Build Check:** Every pull request against `main` builds both apps and runs the backend
-  test suite. Pushes made directly to `main` skip CI and deploy immediately, so changes
-  should go through a pull request.
-
-### 🚀 Continuous Deployment (CD)
-
-- **Deployment:** The application is deployed to an **AWS EC2 instance** using **Docker**.
-- **Reverse Proxy:** Nginx is used as a reverse proxy for better request handling and security.
+[Render](render.yaml) deploys the new `main` commit once its CI checks pass. The web service runs `node backend/dist/index.js` and checks `/healthz` before going live. The scheduled Worker is released separately. See [deployment and runtime settings](deploy/README.md).
 
 ## 🔮 Future Plans
 
