@@ -9,7 +9,7 @@ export const ADMIN_TOKEN_KEY = 'contest-admin-token';
 
 export const getAdminToken = (): string => {
   try {
-    return localStorage.getItem(ADMIN_TOKEN_KEY) ?? '';
+    return sessionStorage.getItem(ADMIN_TOKEN_KEY) ?? '';
   } catch {
     return '';
   }
@@ -17,8 +17,8 @@ export const getAdminToken = (): string => {
 
 export const setAdminToken = (token: string): void => {
   try {
-    if (token) localStorage.setItem(ADMIN_TOKEN_KEY, token);
-    else localStorage.removeItem(ADMIN_TOKEN_KEY);
+    if (token) sessionStorage.setItem(ADMIN_TOKEN_KEY, token);
+    else sessionStorage.removeItem(ADMIN_TOKEN_KEY);
   } catch {
     // Storage can be unavailable (private mode); the caller still works for
     // this page load because the token is read back per request.

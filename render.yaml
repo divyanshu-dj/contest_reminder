@@ -1,0 +1,34 @@
+services:
+  - type: keyvalue
+    name: dsa-bunny-cache
+    plan: free
+    region: singapore
+    ipAllowList: []
+    maxmemoryPolicy: allkeys-lru
+
+  - type: web
+    name: dsa-bunny
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    autoDeployTrigger: checksPass
+    buildCommand: bash deploy/build.sh
+    startCommand: node backend/dist/index.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: REDIS_URL
+        fromService:
+          name: dsa-bunny-cache
+          type: keyvalue
+          property: connectionString
+      - key: ADMIN_TOKEN
+        generateValue: true
+      - key: CRON_SECRET
+        generateValue: true
+      - key: REFRESH_MODE
+        value: external

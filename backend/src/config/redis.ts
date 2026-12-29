@@ -3,20 +3,22 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
-export const redis = new Redis(process.env.REDIS_URL || '', {
+export const redis = new Redis(process.env.REDIS_URL || 'redis://127.0.0.1:6379', {
     retryStrategy(times) {
         return Math.min(times * 50, 2000);
     },
-    maxRetriesPerRequest: 5,
+    maxRetriesPerRequest: 2,
+    connectTimeout: 4000,
+    commandTimeout: 4000,
 });
 
 redis.on('error', (err) => {
-    console.error('❌ Redis Error (event):', err);
+    console.error('Cache unavailable.');
 });
 
 redis.ping()
     .then(res => console.log('✅ Redis Connected:', res))
-    .catch(err => console.error('❌ Redis Connection Error:', err));
+    .catch(err => console.error('Cache ping failed.'));
 
 const VERSION_KEY = 'contests:version';
 
